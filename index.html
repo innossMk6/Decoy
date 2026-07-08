@@ -1,200 +1,168 @@
-<!doctype html>
-<html>
+<!DOCTYPE html>
+<html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Deriv OAuth Test</title>
-
+<meta charset="UTF-8">
+<title>INNOSS WAVES – Deriv Connector</title>
 <style>
-body{
-  font-family:system-ui,sans-serif;
-  background:#0f1115;
-  color:#e8eef7;
-  margin:0;
-  padding:24px
-}
-.box{
-  max-width:900px;
-  margin:auto;
-  background:#171b22;
-  border:1px solid #2a3140;
-  border-radius:16px;
-  padding:20px
-}
-input,button,select,pre{
-  width:100%;
-  box-sizing:border-box;
-  border-radius:10px;
-  border:1px solid #2a3140
-}
-input,select{
-  padding:12px;
-  margin:8px 0;
-  background:#0f1115;
-  color:#e8eef7
-}
-button{
-  padding:12px;
-  margin-top:8px;
-  background:#4b6bff;
-  color:#fff;
-  cursor:pointer
-}
-pre{
-  padding:14px;
-  background:#0f1115;
-  min-height:180px;
-  overflow:auto;
-  white-space:pre-wrap
-}
-.row{
-  display:grid;
-  grid-template-columns:1fr 1fr;
-  gap:10px
-}
+    body {
+        background: #1e1e1e;
+        color: #fff;
+        font-family: Arial;
+        text-align: center;
+    }
+
+    h1 {
+        color: #ff7a00;
+    }
+
+    .box {
+        margin: 20px auto;
+        padding: 20px;
+        width: 90%;
+        max-width: 400px;
+        background: #2a2a2a;
+        border-radius: 10px;
+    }
+
+    input {
+        width: 90%;
+        padding: 10px;
+        margin: 10px 0;
+        border: none;
+        border-radius: 5px;
+    }
+
+    button {
+        padding: 10px 20px;
+        border: none;
+        background: #ff7a00;
+        color: white;
+        border-radius: 5px;
+        cursor: pointer;
+    }
+
+    .status {
+        margin-top: 10px;
+        font-size: 14px;
+    }
+
+    .account {
+        margin-top: 15px;
+        padding: 10px;
+        background: #333;
+        border-radius: 5px;
+        cursor: pointer;
+    }
+
+    .active {
+        border: 2px solid #ff7a00;
+    }
 </style>
 </head>
-
 <body>
+
+<h1>INNOSS WAVES ⚡</h1>
+<p>Deriv PAT Connection System</p>
+
 <div class="box">
-  <h2>Deriv Login Test</h2>
+    <input type="text" id="token" placeholder="Paste your PAT token here">
+    <br>
+    <button onclick="connectDeriv()">Connect</button>
 
-  <div class="row">
-    <input id="appId" placeholder="App ID">
-    <input id="redirectUri" placeholder="Redirect URI">
-  </div>
+    <div class="status" id="status">Not connected</div>
 
-  <button id="login">Login with Deriv</button>
-
-  <h3>Returned Accounts</h3>
-  <select id="acct"></select>
-
-  <button id="auth">Authorize Selected Account</button>
-
-  <pre id="out">Waiting...</pre>
+    <div id="accounts"></div>
 </div>
 
 <script>
-const out = document.getElementById('out');
-const sel = document.getElementById('acct');
+let ws;
+let currentAccount = null;
 
+function connectDeriv() {
+    const token = document.getElementById("token").value;
 
-// AUTO-FILL redirect URI (IMPORTANT)
-document.getElementById('redirectUri').value = window.location.origin + "/";
-
-
-// READ URL PARAMS
-const params = new URLSearchParams(window.location.search);
-const data = {};
-for (const [k,v] of params.entries()) data[k] = v;
-
-
-// DEBUG FULL URL
-out.textContent = "FULL URL:\n" + window.location.href + "\n\n";
-
-
-// PARSE ACCOUNTS
-function parseAccounts(obj){
-  const accounts=[];
-  for(let i=1;i<=10;i++){
-    const a=obj[`acct${i}`];
-    const t=obj[`token${i}`];
-    const c=obj[`cur${i}`];
-
-    if(a && t){
-      accounts.push({
-        account:a,
-        token:t,
-        currency:c || ''
-      });
+    if (!token) {
+        alert("Enter your PAT token");
+        return;
     }
-  }
-  return accounts;
+
+    document.getElementById("status").innerText = "Connecting...";
+
+    ws = new WebSocket("wss://ws.derivws.com/websockets/v3?app_id=1089");
+
+    ws.onopen = () => {
+        ws.send(JSON.stringify({
+            authorize: token
+        }));
+    };
+
+    ws.onmessage = (msg) => {
+        const data = JSON.parse(msg.data);
+
+        // AUTH SUCCESS
+        if (data.msg_type === "authorize") {
+            document.getElementById("status").innerText = 
+                "✅ Connected: " + data.authorize.loginid;
+
+            loadAccounts();
+        }
+
+        // GET ACCOUNTS
+        if (data.msg_type === "account_list") {
+            displayAccounts(data.account_list);
+        }
+
+        // SWITCH ACCOUNT RESPONSE
+        if (data.msg_type === "authorize" && currentAccount) {
+            document.getElementById("status").innerText =
+                "✅ Switched to: " + data.authorize.loginid;
+        }
+
+        // ERROR
+        if (data.error) {
+            document.getElementById("status").innerText =
+                "❌ Error: " + data.error.message;
+        }
+    };
+
+    ws.onerror = () => {
+        document.getElementById("status").innerText = "Connection error";
+    };
 }
 
-const accounts = parseAccounts(data);
-
-
-// SHOW ACCOUNTS
-if(accounts.length){
-  sel.innerHTML = accounts.map((a,i)=>
-    `<option value="${i}">${a.account} (${a.currency})</option>`
-  ).join('');
-
-  out.textContent += "ACCOUNTS FOUND:\n" + JSON.stringify(accounts,null,2);
-
-} else {
-  sel.innerHTML = '<option>No accounts returned yet</option>';
-}
-
-
-// LOGIN BUTTON
-document.getElementById('login').onclick = () => {
-  const appId = document.getElementById('appId').value.trim();
-  const redirectUri = document.getElementById('redirectUri').value.trim();
-
-  if(!appId){
-    out.textContent = "Enter App ID";
-    return;
-  }
-
-  const state = "innoss_" + Date.now();
-
-  const url =
-    "https://oauth.deriv.com/oauth2/authorize" +
-    "?app_id=" + encodeURIComponent(appId) +
-    "&redirect_uri=" + encodeURIComponent(redirectUri) +
-    "&state=" + state +
-    "&l=EN&brand=deriv";
-
-  window.location.href = url;
-};
-
-
-// AUTHORIZE BUTTON
-document.getElementById('auth').onclick = () => {
-  if(!accounts.length){
-    out.textContent = "No accounts to authorize.";
-    return;
-  }
-
-  const selected = accounts[sel.value || 0];
-  const appId = document.getElementById('appId').value.trim();
-
-  const ws = new WebSocket(
-    `wss://ws.derivws.com/websockets/v3?app_id=${appId}`
-  );
-
-  ws.onopen = () => {
+function loadAccounts() {
     ws.send(JSON.stringify({
-      authorize: selected.token
+        account_list: 1
     }));
-  };
+}
 
-  ws.onmessage = (e) => {
-    const msg = JSON.parse(e.data);
+function displayAccounts(accounts) {
+    const container = document.getElementById("accounts");
+    container.innerHTML = "<h3>Select Account</h3>";
 
-    if(msg.error){
-      out.textContent = "ERROR:\n" + msg.error.message;
-      ws.close();
-      return;
-    }
+    accounts.forEach(acc => {
+        const div = document.createElement("div");
+        div.className = "account";
+        div.innerText = acc.loginid + " (" + acc.currency + ")";
 
-    if(msg.msg_type === "authorize"){
-      out.textContent = "AUTHORIZED:\n" + JSON.stringify(msg,null,2);
+        div.onclick = () => switchAccount(acc.loginid, div);
 
-      ws.send(JSON.stringify({
-        balance: 1,
-        subscribe: 1
-      }));
-    }
+        container.appendChild(div);
+    });
+}
 
-    if(msg.msg_type === "balance"){
-      out.textContent += "\n\nBALANCE:\n" + JSON.stringify(msg,null,2);
-      ws.close();
-    }
-  };
-};
+function switchAccount(loginid, element) {
+    currentAccount = loginid;
+
+    document.querySelectorAll(".account").forEach(el => el.classList.remove("active"));
+    element.classList.add("active");
+
+    ws.send(JSON.stringify({
+        authorize: document.getElementById("token").value,
+        loginid: loginid
+    }));
+}
 </script>
+
 </body>
 </html>
