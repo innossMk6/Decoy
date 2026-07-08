@@ -1,0 +1,43 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deriv OAuth Test</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0f1115;color:#e8eef7;margin:0;padding:24px}
+.box{max-width:760px;margin:auto;background:#171b22;border:1px solid #2a3140;border-radius:16px;padding:20px}
+input,button,pre{width:100%;box-sizing:border-box;border-radius:10px;border:1px solid #2a3140}
+input{padding:12px;margin:8px 0;background:#0f1115;color:#e8eef7}
+button{padding:12px;margin-top:8px;background:#4b6bff;color:#fff;cursor:pointer}
+pre{padding:14px;background:#0f1115;min-height:140px;overflow:auto}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:640px){.row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="box">
+  <h2>Deriv Login Test</h2>
+  <div class="row">
+    <input id="appId" placeholder="App ID">
+    <input id="redirectUri" placeholder="Redirect URI">
+  </div>
+  <button id="login">Login with Deriv</button>
+  <button id="show">Show Callback Params</button>
+  <pre id="out">Waiting...</pre>
+</div>
+<script>
+const out=document.getElementById('out');
+const params=new URLSearchParams(location.search), obj={};
+for(const [k,v] of params.entries()) obj[k]=v;
+document.getElementById('show').onclick=()=>out.textContent=JSON.stringify(obj,null,2);
+document.getElementById('login').onclick=()=> {
+  const appId=document.getElementById('appId').value.trim();
+  const redirectUri=document.getElementById('redirectUri').value.trim();
+  if(!appId||!redirectUri) return out.textContent='Enter App ID and Redirect URI.';
+  location.href=`https://oauth.deriv.com/oauth2/authorize?app_id=${encodeURIComponent(appId)}&redirect_uri=${encodeURIComponent(redirectUri)}`;
+};
+if(Object.keys(obj).length) out.textContent=JSON.stringify(obj,null,2);
+</script>
+</body>
+</html>
